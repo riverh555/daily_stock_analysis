@@ -382,6 +382,13 @@ class TWSEFetcher(BaseFetcher):
                 pre_close = self._safe_float(item.get("y"))
                 volume = self._safe_int(item.get("tv")) or self._safe_int(item.get("v"))
 
+                # 如果價格為 None，表示 TWSE 沒有有效即時數據，跳過該指數
+                if price is None:
+                    logger.warning(
+                        "[TWSEFetcher] 指數 %s (%s) 價格為 None，跳過", code, name
+                    )
+                    continue
+
                 change_amount = None
                 change_pct = None
                 if price is not None and pre_close is not None and pre_close > 0:
@@ -467,6 +474,15 @@ class TWSEFetcher(BaseFetcher):
             volume = self._safe_int(item.get("tv")) or self._safe_int(item.get("v"))
 
             name = item.get("n", "") or ""
+
+            # 如果價格為 None，表示 TWSE 沒有有效即時數據（非交易時間或 API 問題）
+            # 返回 None 讓 DataFetcherManager 繼續 fallback 到下一個數據源（YFinance）
+            if price is None:
+                logger.warning(
+                    "[TWSEFetcher] %s 即時行情價格為 None，將 fallback 到下一個數據源",
+                    stock_code,
+                )
+                return None
 
             change_amount = None
             change_pct = None
