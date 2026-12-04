@@ -463,9 +463,10 @@ jobs:
           
         run: |
           # 解析自选股配置：
-          # 1. Repository/Environment secrets 或 Repository variables（STOCK_LIST_CONFIG）
+          # 1. Repository/Environment secrets 或 Repository variables（STOCK_LIST_CONFIG，在 GitHub 仓库 Settings → Secrets and variables → Actions 中设置）
           # 2. 同名 Environment variables 注入的 runner 环境变量（STOCK_LIST）
           # 3. 最小默认值
+          # 台股代码请带 .TW 或 .TWO 后缀（如 2330.TW），裸码会被误判为 A 股导致 Baostock 失败
           if [ -n "${STOCK_LIST_CONFIG:-}" ]; then
             export STOCK_LIST="$STOCK_LIST_CONFIG"
           elif [ -z "${STOCK_LIST:-}" ]; then

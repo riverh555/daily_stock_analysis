@@ -36,6 +36,7 @@ from .base import (
     is_bse_code,
     normalize_stock_code,
     _is_hk_market,
+    _is_tw_market,
 )
 import os
 
@@ -149,6 +150,10 @@ class BaostockFetcher(BaseFetcher):
         # HK stocks are not supported by Baostock
         if _is_hk_market(raw_code):
             raise DataFetchError(f"BaostockFetcher 不支持港股 {raw_code}，请使用 AkshareFetcher")
+
+        # 台股 (.TW/.TWO) 等非 A 股市场，Baostock 不提供数据
+        if _is_tw_market(raw_code):
+            raise DataFetchError(f"BaostockFetcher 不支持台股 {raw_code}，请使用 YfinanceFetcher")
 
         # 保留既有小写 baostock 格式输入的内部容错，但用户配置仍推荐 6 位裸代码。
         if raw_code.startswith(('sh.', 'sz.')):
