@@ -20,6 +20,7 @@ import {
 } from '../../utils/decisionSignalLabels';
 import { parseDecisionSignalDate } from '../../utils/decisionSignalTime';
 import { buildTimelineData, type TimelineDatum } from '../../utils/decisionSignalTimeline';
+import { resolveStockDisplayName } from '../../utils/stockName';
 
 const RANK_LABELS: Record<number, string> = {
   [-3]: 'sell',
@@ -169,7 +170,7 @@ export const TimelineTooltip: React.FC<TimelineTooltipProps> = ({ active, payloa
   ) ?? item.action;
   return (
     <div className="rounded-xl border border-border/70 bg-card/95 px-3 py-2 text-xs shadow-card">
-      <div className="font-semibold text-foreground">{item.stockName || item.stockCode}</div>
+      <div className="font-semibold text-foreground">{resolveStockDisplayName(item.stockCode, item.stockName)}</div>
       <div className="mt-2 grid gap-1 text-secondary-text">
         <span>{t('decisionSignals.createdAt')}: {formatDateTime(item.createdAt, language)}</span>
         <span>{t('decisionSignals.action')}: {actionLabel}</span>

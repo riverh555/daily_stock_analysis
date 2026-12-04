@@ -26,6 +26,7 @@ import {
   getDecisionSignalMarketPhaseLabel,
   getDecisionSignalPlanQualityLabel,
 } from '../../utils/decisionSignalLabels';
+import { resolveStockDisplayName } from '../../utils/stockName';
 
 type BadgeVariant = 'default' | 'success' | 'warning' | 'danger' | 'info' | 'history';
 
@@ -234,7 +235,7 @@ export const DecisionSignalCard: React.FC<DecisionSignalCardProps> = ({ item, on
             <span className="font-mono text-sm text-secondary-text">{item.stockCode}</span>
           </div>
           <h3 className="mt-2 text-base font-semibold text-foreground">
-            {item.stockName || item.stockCode}
+            {resolveStockDisplayName(item.stockCode, item.stockName)}
           </h3>
         </div>
         <div className="text-right text-xs text-secondary-text">
@@ -293,7 +294,7 @@ export const DecisionSignalCard: React.FC<DecisionSignalCardProps> = ({ item, on
           type="button"
           onClick={() => onSelect?.(item)}
           className="btn-secondary inline-flex items-center gap-1.5 !px-3 !py-1.5 !text-xs"
-          aria-label={t('decisionSignals.viewDetailsFor', { stock: item.stockName || item.stockCode })}
+          aria-label={t('decisionSignals.viewDetailsFor', { stock: resolveStockDisplayName(item.stockCode, item.stockName) })}
         >
           <PanelRightOpen className="h-3.5 w-3.5" />
           {t('common.details')}
@@ -357,7 +358,7 @@ export const DecisionSignalDetails: React.FC<DecisionSignalDetailsProps> = ({
             <Badge variant={STATUS_VARIANTS[item.status]} size="md">{t(STATUS_LABEL_KEYS[item.status])}</Badge>
             <Badge variant="info" size="md">{t('decisionSignals.profile')}: {profileLabel}</Badge>
           </div>
-          <h3 className="mt-3 text-xl font-semibold text-foreground">{item.stockName || item.stockCode}</h3>
+          <h3 className="mt-3 text-xl font-semibold text-foreground">{resolveStockDisplayName(item.stockCode, item.stockName)}</h3>
           <p className="mt-1 font-mono text-sm text-secondary-text">{item.stockCode} · {getDecisionSignalMarketLabel(item.market, t)}</p>
         </div>
         {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
