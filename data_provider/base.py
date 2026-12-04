@@ -646,6 +646,7 @@ class DataFetcherManager:
         "MiaoxiangFetcher": set(),
         "PytdxFetcher": {"cn"},
         "BaostockFetcher": {"cn"},
+        "TWSEFetcher": {"tw"},                    # 台灣證交所 / 櫃買中心（台股專用）
         "YfinanceFetcher": {"cn", "hk", "us", "jp", "kr", "tw"},
         "LongbridgeFetcher": {"hk", "us"},
         "FutuFetcher": {"hk"},
@@ -1835,6 +1836,7 @@ class DataFetcherManager:
         from .tickplus_fetcher import TickPlusFetcher
         from .pytdx_fetcher import PytdxFetcher
         from .baostock_fetcher import BaostockFetcher
+        from .twse_fetcher import TWSEFetcher
         from .yfinance_fetcher import YfinanceFetcher
         from .longbridge_fetcher import LongbridgeFetcher
         from .futu_fetcher import FutuFetcher
@@ -1845,6 +1847,7 @@ class DataFetcherManager:
         akshare = AkshareFetcher()
         pytdx = PytdxFetcher()      # 通达信数据源（可配 PYTDX_HOST/PYTDX_PORT）
         baostock = BaostockFetcher()
+        twse = TWSEFetcher()          # 台灣證交所 / 櫃買中心（台股專用，無需 API Key）
         yfinance = YfinanceFetcher()
         optional_fetchers: List[BaseFetcher] = []
 
@@ -1918,6 +1921,7 @@ class DataFetcherManager:
                 akshare,
                 pytdx,
                 baostock,
+                twse,
                 yfinance,
                 tencent,
                 *optional_fetchers,
@@ -2036,6 +2040,101 @@ class DataFetcherManager:
             pin_first = bool(is_us_index or prefer_lb)
             source_order = self._order_us_sources_by_priority(source_order, pin_first=pin_first)
             market_label = "美股指数" if is_us_index else "美股"
+
+            for order_index, src_name in enumerate(source_order):
+                fallback_to = (
+                    source_order[order_index + 1]
+                    if order_index + 1 < len(source_order)
+                    else None
+                )
+                for attempt, fetcher in enumerate(fetchers, start=1):
+                    if fetcher.name != src_name:
+                        continue
+                    if not self._is_daily_source_available(fetcher, market):
+                        errors.append(self._daily_source_unavailable_error(fetcher))
+                        break
+                    attempt_start = time.time()
+                    try:
+                        role = "首选" if src_name == source_order[0] else "兜底"
+                        logger.info(
+                            f"[数据源尝试 {attempt}/{total_fetchers}] [{fetcher.name}] "
+                            f"{market_label} {stock_code} {role}路由..."
+                        )
+                        record_provider_run_started(
+                            data_type="daily_data",
+                            provider=fetcher.name,
+                            operation="get_daily_data",
+                        )
+                        df = self._call_fetcher_method(
+                            fetcher,
+                            "get_daily_data",
+                            stock_code=stock_code,
+                            start_date=start_date,
+                            end_date=end_date,
+                            days=days,
+                        )
+                        if df is not None and not df.empty:
+                            duration_ms = int((time.time() - attempt_start) * 1000)
+                            record_provider_run(
+                                data_type="daily_data",
+                                provider=fetcher.name,
+                                operation="get_daily_data",
+                                success=True,
+                                latency_ms=duration_ms,
+                                record_count=len(df),
+                            )
+                            elapsed = time.time() - request_start
+                            logger.info(
+                                f"[数据源完成] {stock_code} 使用 [{fetcher.name}] 获取成功: "
+                                f"rows={len(df)}, elapsed={elapsed:.2f}s"
+                            )
+                            self._record_daily_source_success(fetcher, market)
+                            return df, fetcher.name
+                        duration_ms = int((time.time() - attempt_start) * 1000)
+                        record_provider_run(
+                            data_type="daily_data",
+                            provider=fetcher.name,
+                            operation="get_daily_data",
+                            success=False,
+                            latency_ms=duration_ms,
+                            error_type="empty",
+                            error_message="empty result",
+                            fallback_to=fallback_to,
+                            record_count=0,
+                        )
+                        if df is not None and df.empty:
+                            self._record_daily_source_success(fetcher, market)
+                    except Exception as e:
+                        error_type, error_reason = summarize_exception(e)
+                        error_msg = f"[{fetcher.name}] ({error_type}) {error_reason}"
+                        duration_ms = int((time.time() - attempt_start) * 1000)
+                        record_provider_run(
+                            data_type="daily_data",
+                            provider=fetcher.name,
+                            operation="get_daily_data",
+                            success=False,
+                            latency_ms=duration_ms,
+                            error_type=error_type,
+                            error_message=error_reason,
+                            fallback_to=fallback_to,
+                        )
+                        logger.warning(
+                            f"[数据源失败 {attempt}/{total_fetchers}] [{fetcher.name}] {stock_code}: "
+                            f"error_type={error_type}, reason={error_reason}"
+                        )
+                        self._record_daily_source_failure(fetcher, market, e)
+                        errors.append(error_msg)
+                    break
+
+            error_summary = f"{market_label} {stock_code} 获取失败:\n" + "\n".join(errors)
+            elapsed = time.time() - request_start
+            logger.error(f"[数据源终止] {stock_code} 获取失败: elapsed={elapsed:.2f}s\n{error_summary}")
+            raise DataFetchError(error_summary)
+
+        # 台股使用专用路由：TWSEFetcher 首选，YfinanceFetcher 兜底
+        if is_tw:
+            source_order = ["TWSEFetcher", "YfinanceFetcher"]
+            market_label = "台股"
 
             for order_index, src_name in enumerate(source_order):
                 fallback_to = (
@@ -2514,8 +2613,8 @@ class DataFetcherManager:
         is_kr = (not is_us) and (not is_hk) and _is_kr_market(stock_code)
         is_tw = (not is_us) and (not is_hk) and _is_tw_market(stock_code)
 
-        if is_jp or is_kr or is_tw:
-            market_label = "日股" if is_jp else "韩股" if is_kr else "台股"
+        if is_jp or is_kr:
+            market_label = "日股" if is_jp else "韩股"
             quote = self._try_fetcher_quote(stock_code, "YfinanceFetcher", **target_kwargs)
             if quote is not None:
                 logger.info(f"[实时行情] {market_label} {stock_code} 成功获取 (来源: YfinanceFetcher)")
@@ -2525,6 +2624,20 @@ class DataFetcherManager:
                 )
             if log_final_failure:
                 logger.info(f"[实时行情] {market_label} {stock_code} 无可用数据源")
+            return None
+
+        if is_tw:
+            # 台股优先走 TWSEFetcher（台灣證交所/櫃買中心官方介面），失败后 fallback 到 YfinanceFetcher
+            for src_name in ("TWSEFetcher", "YfinanceFetcher"):
+                quote = self._try_fetcher_quote(stock_code, src_name, **target_kwargs)
+                if quote is not None:
+                    logger.info(f"[实时行情] 台股 {stock_code} 成功获取 (来源: {src_name})")
+                    return self._enrich_realtime_quote(
+                        quote,
+                        realtime_cache_ttl=getattr(config, "realtime_cache_ttl", None),
+                    )
+            if log_final_failure:
+                logger.info(f"[实时行情] 台股 {stock_code} 无可用数据源")
             return None
 
         if is_us or is_hk:
