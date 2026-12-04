@@ -77,11 +77,21 @@ _PROVIDER_DEFINITIONS: Sequence[_ProviderDefinition] = (
         label="YFinance",
         fetcher_name="YfinanceFetcher",
         dataset_markets={
-            "quote.realtime": ("hk", "us", "jp", "kr", "tw"),
+            "quote.realtime": ("hk", "us", "jp", "kr"),
             "kline.daily": ("cn", "hk", "us", "jp", "kr", "tw"),
             "index.daily": ("cn", "us"),
             "market.overview": ("cn", "hk", "us", "jp", "kr", "tw"),
-            "financial.snapshot": ("hk", "us", "jp", "kr", "tw"),
+            "financial.snapshot": ("hk", "us", "jp", "kr"),
+        },
+        builtin=True,
+    ),
+    _ProviderDefinition(
+        name="twsefetcher",
+        label="TWSE/TAIFEX",
+        fetcher_name="TWSEFetcher",
+        dataset_markets={
+            "quote.realtime": ("tw",),
+            "kline.daily": ("tw",),
         },
         builtin=True,
     ),
@@ -549,7 +559,7 @@ class DataCapabilityService:
                     "us.index": {"providers": ["yfinance"], "warnings": []},
                     "jp": {"providers": ["yfinance"], "warnings": []},
                     "kr": {"providers": ["yfinance"], "warnings": []},
-                    "tw": {"providers": ["yfinance"], "warnings": []},
+                    "tw": {"providers": ["twsefetcher", "yfinance"], "warnings": []},
                 },
                 provider_map=provider_map,
                 status_resolvers={
