@@ -327,6 +327,104 @@ class TWSEFetcher(BaseFetcher):
         return None
 
     # ------------------------------------------------------------------
+    # 指數行情 (TWII / TWOII)
+    # ------------------------------------------------------------------
+    def get_main_indices(self, region: str = "cn") -> Optional[List[Dict[str, Any]]]:
+        """
+        從 TWSE 即時行情介面獲取台灣主要指數行情。
+
+        支援：
+        - TWII (^TWII, 台灣加權指數)
+        - TWOII (^TWOII, 台灣櫃買指數)
+
+        Args:
+            region: 市場區域，只有 "tw" 會處理，其他回傳 None
+
+        Returns:
+            指數行情列表，失敗回傳 None
+        """
+        if region != "tw":
+            return None
+
+        tw_indices = {
+            "TWII": ("tse_TWII.tw", "台灣加權指數"),
+            "TWOII": ("tse_TWOII.tw", "台灣櫃買指數"),
+        }
+
+        results: List[Dict[str, Any]] = []
+        for code, (ex_ch, name) in tw_indices.items():
+            try:
+                resp = self._session.get(
+                    _TWSE_QUOTE_URL,
+                    params={"ex_ch": ex_ch},
+                    timeout=15,
+                )
+                if resp.status_code != 200:
+                    logger.warning(
+                        "[TWSEFetcher] 指數 %s 請求失敗: HTTP %s",
+                        code, resp.status_code,
+                    )
+                    continue
+
+                data = resp.json()
+                msg_array = data.get("msgArray", [])
+                if not msg_array:
+                    logger.warning(
+                        "[TWSEFetcher] 指數 %s 無回傳資料", code
+                    )
+                    continue
+
+                item = msg_array[0]
+                price = self._safe_float(item.get("z"))
+                open_price = self._safe_float(item.get("o"))
+                high = self._safe_float(item.get("h"))
+                low = self._safe_float(item.get("l"))
+                pre_close = self._safe_float(item.get("y"))
+                volume = self._safe_int(item.get("tv")) or self._safe_int(item.get("v"))
+
+                change_amount = None
+                change_pct = None
+                if price is not None and pre_close is not None and pre_close > 0:
+                    change_amount = price - pre_close
+                    change_pct = (change_amount / pre_close) * 100
+
+                results.append({
+                    "code": code,
+                    "name": name,
+                    "current": price,
+                    "change": change_amount,
+                    "change_pct": round(change_pct, 2) if change_pct is not None else None,
+                    "open": open_price,
+                    "high": high,
+                    "low": low,
+                    "prev_close": pre_close,
+                    "volume": volume,
+                    "amount": None,
+                    "amplitude": None,
+                    "source": "TWSEFetcher",
+                    "market": "tw",
+                    "currency": "TWD",
+                })
+
+                logger.info(
+                    "[TWSEFetcher] 獲取指數 %s (%s) 成功: 價=%s", code, name, price
+                )
+
+            except Exception as exc:
+                logger.warning(
+                    "[TWSEFetcher] 獲取指數 %s 失敗: %s", code, exc
+                )
+                continue
+
+        if results:
+            logger.info(
+                "[TWSEFetcher] 成功獲取 %d 個台灣指數行情", len(results)
+            )
+            return results
+
+        return None
+
+    # ------------------------------------------------------------------
     # 即時行情
     # ------------------------------------------------------------------
     def get_realtime_quote(
